@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cadastro de Produtos</title>
+    <style>
+        body {
+            max-width: 800px;
+            margin: 30px auto;
+            padding: 0 16px;
+            font-family: Arial, sans-serif;
+            color: #222;
+            background: #f5f5f5;
+        }
+
+        h1, h2 { color: #246b45; }
+
+        section {
+            margin: 20px 0;
+            padding: 20px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+        }
+
+        label {
+            display: block;
+            margin: 12px 0 5px;
+        }
+
+        input {
+            width: 100%;
+            padding: 9px;
+            border: 1px solid #aaa;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        button {
+            margin: 12px 6px 0 0;
+            padding: 9px 14px;
+            color: white;
+            background: #246b45;
+            border: 0;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover { background: #174b30; }
+        button.excluir { background: #a83232; }
+        button.excluir:hover { background: #7d2424; }
+
+        #mensagem { margin: 12px 0 0; }
+        #mensagem.erro { color: #a83232; }
+        #mensagem.sucesso { color: #246b45; }
+
+        table {
+            width: 100%;
+            margin-top: 12px;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 10px;
+            border: 1px solid #ccc;
+            text-align: left;
+        }
+
+        th { background: #eee; }
+        .vazio { color: #666; }
+
+        @media (max-width: 520px) {
+            body { margin-top: 16px; }
+            section { padding: 14px; }
+            th, td { padding: 7px 5px; font-size: 13px; }
+            td button { margin: 3px 2px 3px 0; padding: 7px; }
+        }
+    </style>
+</head>
+<body>
+<h1>Cadastro de Produtos</h1>
+
+<section>
+    <h2 id="titulo-formulario">Adicionar produto</h2>
+    <form id="formulario">
+        <label for="nome">Nome do produto</label>
+        <input id="nome" type="text" maxlength="120" placeholder="Ex.: Caderno" required>
+
+        <label for="preco">Preço (R$)</label>
+        <input id="preco" type="number" min="0.01" step="0.01" placeholder="Ex.: 19,90" required>
+
+        <label for="quantidade">Quantidade</label>
+        <input id="quantidade" type="number" min="0" step="1" placeholder="Ex.: 5" required>
+
+        <button id="botao-salvar" type="submit">Adicionar produto</button>
+        <button id="botao-cancelar" type="button" hidden>Cancelar edição</button>
+    </form>
+    <p id="mensagem" role="status" aria-live="polite"></p>
+</section>
+
+<section>
+    <h2>Produtos cadastrados</h2>
+    <p id="carregando">Carregando produtos...</p>
+    <table id="tabela" hidden>
+        <thead>
+        <tr>
+            <th>Nome</th>
+            <th>Preço</th>
+            <th>Quantidade</th>
+            <th>Ações</th>
+        </tr>
+        </thead>
+        <tbody id="lista-produtos"></tbody>
+    </table>
+    <p id="lista-vazia" class="vazio" hidden>Nenhum produto cadastrado.</p>
+</section>
+
+<script>
+    const formulario = document.querySelector("#formulario");
+    const campoNome = document.querySelector("#nome");
+    const campoPreco = document.querySelector("#preco");
+    const campoQuantidade = document.querySelector("#quantidade");
+    const mensagem = document.querySelector("#mensagem");
+    const listaProdutos = document.querySelector("#lista-produtos");
+    const tabela = document.querySelector("#tabela");
+    const listaVazia = document.querySelector("#lista-vazia");
+    const carregando = document.querySelector("#carregando");
+    let produtoEmEdicao = null;
+    let produtos = [];
+
+    function mostrarMensagem(texto, tipo) {
+        mensagem.textContent = texto;
+        mensagem.className = tipo;
+    }
+
+    async function chamarApi(url, opcoes) {
+        const resposta = await fetch(url, opcoes);
+        if (resposta.status === 204) return null;
+
+        const dados = await resposta.json();
+        if (!resposta.ok) {
+            const errosDosCampos = dados.fieldErrors
+                ? Object.values(dados.fieldErrors).join(" ")
+                : "";
+            throw new Error(errosDosCampos || dados.message || "Ocorreu um erro.");
+        }
+        return dados;
+    }
+
+    async function carregarProdutos() {
+        carregando.hidden = false;
+        carregando.textContent = "Carregando produtos...";
+        try {
+            produtos = await chamarApi("/produtos");
+            mostrarProdutos();
+            carregando.hidden = true;
+        } catch (erro) {
+            carregando.hidden = false;
+            carregando.textContent = "Não foi possível carregar os produtos. Atualize a página para tentar novamente.";
+            mostrarMensagem(erro.message, "erro");
+        }
+    }
+
+    function criarBotao(texto, classe, aoClicar) {
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.textContent = texto;
+        botao.className = classe;
+        botao.addEventListener("click", aoClicar);
+        return botao;
+    }
+
+    function mostrarProdutos() {
+        listaProdutos.replaceChildren();
+        tabela.hidden = produtos.length === 0;
+        listaVazia.hidden = produtos.length !== 0;
+
+        for (const produto of produtos) {
+            const linha = document.createElement("tr");
+            const nome = document.createElement("td");
+            const preco = document.createElement("td");
+            const quantidade = document.createElement("td");
+            const acoes = document.createElement("td");
+
+            nome.textContent = produto.nome;
+            preco.textContent = Number(produto.preco).toLocaleString("pt-BR", {
+                style: "currency",
+                currency: "BRL"
+            });
+            quantidade.textContent = produto.quantidade;
+            acoes.append(
+                criarBotao("Editar", "", () => editarProduto(produto)),
+                criarBotao("Excluir", "excluir", () => excluirProduto(produto))
+            );
+            linha.append(nome, preco, quantidade, acoes);
+            listaProdutos.append(linha);
+        }
+    }
+
+    function editarProduto(produto) {
+        produtoEmEdicao = produto.id;
+        campoNome.value = produto.nome;
+        campoPreco.value = produto.preco;
+        campoQuantidade.value = produto.quantidade;
+        document.querySelector("#titulo-formulario").textContent = "Editar produto";
+        document.querySelector("#botao-salvar").textContent = "Salvar alterações";
+        document.querySelector("#botao-cancelar").hidden = false;
+        mensagem.textContent = "Altere os campos e clique em Salvar alterações.";
+        mensagem.className = "";
+        campoNome.focus();
+    }
+
+    function limparFormulario() {
+        produtoEmEdicao = null;
+        formulario.reset();
+        document.querySelector("#titulo-formulario").textContent = "Adicionar produto";
+        document.querySelector("#botao-salvar").textContent = "Adicionar produto";
+        document.querySelector("#botao-cancelar").hidden = true;
+    }
+
+    async function excluirProduto(produto) {
+        if (!confirm(`Deseja excluir o produto "${produto.nome}"?`)) return;
+
+        try {
+            await chamarApi(`/produtos/${produto.id}`, { method: "DELETE" });
+            if (produtoEmEdicao === produto.id) limparFormulario();
+            await carregarProdutos();
+            mostrarMensagem("Produto excluído.", "sucesso");
+        } catch (erro) {
+            mostrarMensagem(erro.message, "erro");
+        }
+    }
+
+    formulario.addEventListener("submit", async evento => {
+        evento.preventDefault();
+
+        const produto = {
+            nome: campoNome.value.trim(),
+            preco: Number(campoPreco.value),
+            quantidade: Number(campoQuantidade.value)
+        };
+        const editando = produtoEmEdicao !== null;
+
+        try {
+            await chamarApi(editando ? `/produtos/${produtoEmEdicao}` : "/produtos", {
+                method: editando ? "PUT" : "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(produto)
+            });
+            limparFormulario();
+            await carregarProdutos();
+            mostrarMensagem(editando ? "Produto atualizado." : "Produto adicionado.", "sucesso");
+        } catch (erro) {
+            mostrarMensagem(erro.message, "erro");
+        }
+    });
+
+    document.querySelector("#botao-cancelar").addEventListener("click", () => {
+        limparFormulario();
+        mensagem.textContent = "";
+    });
+
+    carregarProdutos();
+</script>
+</body>
+</html>
