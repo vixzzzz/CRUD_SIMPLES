@@ -49,7 +49,7 @@ O nome é obrigatório e limitado a 120 caracteres, o preço deve ser maior que 
 - Console H2: `http://localhost:8080/h2-console`
 - JDBC URL: `jdbc:h2:mem:produtosdb`
 - Usuário: `sa`
-- Senha: deixe em branco
+- Senha:
 
 ## Testes
 
